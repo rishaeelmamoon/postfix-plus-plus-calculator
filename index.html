@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Postfix++ Calculator</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6f8;
+            padding: 30px;
+        }
+
+        .container {
+            max-width: 850px;
+            margin: auto;
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 0 15px rgba(0,0,0,0.1);
+        }
+
+        input {
+            width: 100%;
+            padding: 12px;
+            font-size: 18px;
+            margin-bottom: 10px;
+            box-sizing: border-box;
+        }
+
+        button {
+            padding: 12px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            background: #222;
+            color: white;
+            border: none;
+            border-radius: 6px;
+        }
+
+        #output {
+            margin-top: 20px;
+            background: #eee;
+            padding: 15px;
+            border-radius: 8px;
+            white-space: pre-wrap;
+            font-size: 16px;
+        }
+
+        .examples {
+            background: #fafafa;
+            padding: 12px;
+            border-left: 4px solid #222;
+            margin-top: 20px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+            text-align: center;
+        }
+
+        th {
+            background: #222;
+            color: white;
+            padding: 10px;
+        }
+
+        td {
+            border: 1px solid #ccc;
+            padding: 8px;
+        }
+
+        .empty {
+            color: #999;
+        }
+
+        h2 {
+            margin-top: 30px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Postfix++ Calculator</h1>
+
+    <p>Enter a Postfix++ expression:</p>
+
+    <input type="text" id="expression" placeholder="Example: A 3 = or A 4 *">
+    <button onclick="runCalculator()">Evaluate</button>
+    <button onclick="clearAll()">Clear All</button>
+
+    <div id="output">Result will appear here.</div>
+
+    <h2>Variable Symbol Table</h2>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Variable</th>
+                <th>Value</th>
+                <th>Variable</th>
+                <th>Value</th>
+            </tr>
+        </thead>
+        <tbody id="variableTable"></tbody>
+    </table>
+
+    <div class="examples">
+        <h3>Examples</h3>
+        <p><strong>A 2 =</strong></p>
+        <p><strong>B 3 =</strong></p>
+        <p><strong>A B *</strong></p>
+        <p><strong>3 4 5 + *</strong></p>
+    </div>
+</div>
+
+<script>
+class PostfixCalculator {
+    constructor() {
+        this.stack = [];
+        this.symbolTable = new Array(26).fill(null);
+    }
+
+    variableIndex(name) {
+        return name.charCodeAt(0) - "A".charCodeAt(0);
+    }
+
+    isVariable(token) {
+        return /^[A-Z]$/.test(token);
+    }
+
+    isNumber(token) {
+        return !isNaN(token) && token.trim() !== "";
+    }
+
+    isOperator(token) {
+        return ["+", "-", "*", "/"].includes(token);
+    }
+
+    getValue(item) {
+        if (typeof item === "number") {
+            return item;
+        }
+
+        if (item.type === "variable") {
+            let index = this.variableIndex(item.name);
+            let value = this.symbolTable[index];
+
+            if (value === null) {
+                throw new Error("Variable " + item.name + " is undefined.");
+            }
+
+            return value;
+        }
+
+        throw new Error("Invalid stack item.");
+    }
+
+    applyOperator(operator) {
+        if (this.stack.length < 2) {
+            throw new Error("Not enough operands for operator " + operator);
+        }
+
+        let second = this.getValue(this.stack.pop());
+        let first = this.getValue(this.stack.pop());
+
+        let result;
+
+        if (operator === "+") {
+            result = first + second;
+        } else if (operator === "-") {
+            result = first - second;
+        } else if (operator === "*") {
+            result = first * second;
+        } else if (operator === "/") {
+            if (second === 0) {
+                throw new Error("Division by zero is not allowed.");
+            }
+            result = first / second;
+        }
+
+        this.stack.push(result);
+    }
+
+    assignVariable() {
+        if (this.stack.length < 2) {
+            throw new Error("Not enough operands for assignment.");
+        }
+
+        let valueItem = this.stack.pop();
+        let variableItem = this.stack.pop();
+
+        if (!variableItem || variableItem.type !== "variable") {
+            throw new Error("Left side of assignment must be a variable.");
+        }
+
+        let value = this.getValue(valueItem);
+        let index = this.variableIndex(variableItem.name);
+
+        this.symbolTable[index] = value;
+
+        this.stack = [];
+    }
+
+    evaluate(line) {
+        this.stack = [];
+
+        if (line.trim() === "") {
+            return [];
+        }
+
+        let tokens = line.trim().split(/\s+/);
+
+        for (let token of tokens) {
+            if (this.isNumber(token)) {
+                this.stack.push(Number(token));
+            } else if (this.isVariable(token)) {
+                this.stack.push({
+                    type: "variable",
+                    name: token
+                });
+            } else if (this.isOperator(token)) {
+                this.applyOperator(token);
+            } else if (token === "=") {
+                this.assignVariable();
+            } else {
+                throw new Error("Unknown token: " + token);
+            }
+        }
+
+        return this.stack.map(item => this.getValue(item));
+    }
+
+    clear() {
+        this.stack = [];
+        this.symbolTable = new Array(26).fill(null);
+    }
+}
+
+const calculator = new PostfixCalculator();
+
+function runCalculator() {
+    const expression = document.getElementById("expression").value;
+    const output = document.getElementById("output");
+
+    try {
+        const result = calculator.evaluate(expression);
+
+        if (result.length === 0) {
+            output.textContent = "Stack: []";
+        } else {
+            // Reverse display so stack top appears on the left
+            output.textContent = "Stack: [" + result.slice().reverse().join(" ") + "]";
+        }
+
+        updateVariableTable();
+    } catch (error) {
+        output.textContent = "Error: " + error.message;
+    }
+}
+
+function updateVariableTable() {
+    const tableBody = document.getElementById("variableTable");
+    tableBody.innerHTML = "";
+
+    for (let i = 0; i < 13; i++) {
+        let leftVariable = String.fromCharCode("A".charCodeAt(0) + i);
+        let rightVariable = String.fromCharCode("A".charCodeAt(0) + i + 13);
+
+        let leftValue = calculator.symbolTable[i];
+        let rightValue = calculator.symbolTable[i + 13];
+
+        let row = document.createElement("tr");
+
+        row.innerHTML = `
+            <td>${leftVariable}</td>
+            <td class="${leftValue === null ? "empty" : ""}">
+                ${leftValue === null ? "-" : leftValue}
+            </td>
+            <td>${rightVariable}</td>
+            <td class="${rightValue === null ? "empty" : ""}">
+                ${rightValue === null ? "-" : rightValue}
+            </td>
+        `;
+
+        tableBody.appendChild(row);
+    }
+}
+
+function clearAll() {
+    calculator.clear();
+    document.getElementById("expression").value = "";
+    document.getElementById("output").textContent = "Result will appear here.";
+    updateVariableTable();
+}
+
+updateVariableTable();
+</script>
+
+</body>
+</html>
